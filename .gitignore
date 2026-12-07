@@ -1,5 +1,8 @@
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .env
+config.json
 .DS_Store
+build/
+dist/

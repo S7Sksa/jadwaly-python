@@ -1,0 +1,71 @@
+{% if not scripts_only|default(false) %}
+<!-- المساعد الذكي -->
+<footer>بياناتك محفوظة بأمان تام على متصفح جهازك الخاص.</footer>
+<div id="reminderToast" role="status" aria-live="polite"></div>
+
+<button class="chat-fab" id="chatFab" title="مساعد جدول جامعة تبوك">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12c0 4.4-4 8-9 8-1.2 0-2.4-.2-3.4-.6L3 20l1.2-4.2C3.4 14.6 3 13.3 3 12c0-4.4 4-8 9-8s9 3.6 9 8Z"/></svg>
+</button>
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<div class="drawer" id="chatDrawer">
+  <div class="drawer-head">
+    <h3>المساعد الذكي لجامعة تبوك</h3>
+    <button class="icon-btn" id="closeDrawer">✕</button>
+  </div>
+  <div class="drawer-body" id="chatBody">
+    <div class="msg bot">أهلاً بك! اسألني عن محاضرات اليوم أو بكرة، أو اكتب رقم اليوم من ١ إلى ٥، وأقدر أساعدك بأوقات الفراغ والتعارضات.</div>
+    <div class="chat-suggestions" id="chatSuggestions">
+      <button type="button" data-question="وش عندي اليوم؟">محاضرات اليوم</button>
+      <button type="button" data-question="وش عندي بكرة؟">محاضرات بكرة</button>
+      <button type="button" data-question="وش محاضرات يوم 3؟">محاضرات يوم ٣</button>
+      <button type="button" data-question="متى أوقات فراغي؟">أوقات فراغي</button>
+      <button type="button" data-question="هل عندي تعارض؟">التعارضات</button>
+    </div>
+  </div>
+  <div class="drawer-input">
+    <input id="chatInput" placeholder="اكتب سؤالك...">
+    <button class="btn btn-sm" id="chatSend">إرسال</button>
+  </div>
+</div>
+
+{% else %}
+<script>
+// المساعد الذكي وواجهة المحادثة
+const drawer = document.getElementById("chatDrawer");
+const backdrop = document.getElementById("drawerBackdrop");
+document.getElementById("chatFab").addEventListener("click", () => { drawer.classList.add("open"); backdrop.classList.add("open"); });
+document.getElementById("closeDrawer").addEventListener("click", () => { drawer.classList.remove("open"); backdrop.classList.remove("open"); });
+backdrop.addEventListener("click", () => { drawer.classList.remove("open"); backdrop.classList.remove("open"); });
+
+async function sendChat(qTxt=""){
+  const input = document.getElementById("chatInput");
+  const q = (qTxt || input.value).trim();
+  if(!q) return;
+  const body = document.getElementById("chatBody");
+  body.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(q)}</div>`);
+  input.value = "";
+  try{
+    const today = riyadhDateKey(new Date());
+    const res = await fetch("/api/chat", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({question: q, lectures, events: eventsList, today})
+    });
+    const data = await res.json();
+    body.insertAdjacentHTML("beforeend", `<div class="msg bot">${esc(data.answer)}</div>`);
+  }catch(e){
+    body.insertAdjacentHTML("beforeend", `<div class="msg bot">عذراً، حدث خطأ في الاتصال.</div>`);
+  }
+  body.scrollTop = body.scrollHeight;
+}
+document.getElementById("chatSend").addEventListener("click", () => sendChat());
+document.getElementById("chatInput").addEventListener("keypress", e => { if(e.key === 'Enter') sendChat(); });
+document.getElementById("chatSuggestions").addEventListener("click", e => {
+  if(e.target.dataset.question) sendChat(e.target.dataset.question);
+});
+
+</script>
+<script>
+// تشغيل التحديث الأول للواجهة
+refresh();
+</script>
+{% endif %}

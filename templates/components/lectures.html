@@ -1,0 +1,242 @@
+{% if not scripts_only|default(false) %}
+<!-- المحاضرات والاستيراد -->
+<section class="page" id="page-courses"><div class="narrow"><div class="side">
+    <div class="card" id="addCard">
+      <h2>إضافة محاضرة جديدة</h2>
+      <p class="sub">تنعكس فوراً على التقويم الأسبوعي وحاسبة الغياب.</p>
+      <form id="lecForm">
+        <div class="field"><label>اسم المادة *</label><input required name="subject" placeholder="مثال: هياكل بيانات وتبرمج"></div>
+        <div class="row2">
+          <div class="field"><label>الأيام * <span style="font-weight:400">(اختر يوماً أو أكثر)</span></label>
+            <div class="day-picker">
+              <label><input type="checkbox" name="days" value="الأحد"><span>الأحد</span></label>
+              <label><input type="checkbox" name="days" value="الاثنين"><span>الاثنين</span></label>
+              <label><input type="checkbox" name="days" value="الثلاثاء"><span>الثلاثاء</span></label>
+              <label><input type="checkbox" name="days" value="الأربعاء"><span>الأربعاء</span></label>
+              <label><input type="checkbox" name="days" value="الخميس"><span>الخميس</span></label>
+            </div>
+          </div>
+          <div class="field"><label>نوع المحاضرة</label>
+            <select name="kind"><option value="نظري">نظري</option><option value="عملي">عملي</option><option value="عن بُعد">عن بُعد</option><option value="مشروع">مشروع</option></select>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field"><label>الساعات المعتمدة *</label>
+            <select name="credit_hours" required>
+              <option value="1">1 ساعة</option>
+              <option value="2">2 ساعات</option>
+              <option value="3" selected>3 ساعات</option>
+              <option value="4">4 ساعات</option>
+              <option value="5">5 ساعات</option>
+            </select>
+          </div>
+          <div class="field"></div>
+        </div>
+        
+        <div class="row2">
+          <div class="field">
+            <label>من *</label>
+            <div style="display:flex; gap:4px;">
+              <select name="start_hour" required style="flex:1.2;">
+                <option value="">ساعة</option>
+                <option value="1">01</option><option value="2">02</option><option value="3">03</option>
+                <option value="4">04</option><option value="5">05</option><option value="6">06</option>
+                <option value="7">07</option><option value="8">08</option><option value="9">09</option>
+                <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+              </select>
+              <select name="start_min" required style="flex:1.2;">
+                <option value="00">00</option><option value="05">05</option><option value="10">10</option>
+                <option value="15">15</option><option value="20">20</option><option value="25">25</option>
+                <option value="30">30</option><option value="35">35</option><option value="40">40</option>
+                <option value="45">45</option><option value="50">50</option><option value="55">55</option>
+              </select>
+              <select name="start_ampm" required style="flex:1;">
+                <option value="AM">ص</option>
+                <option value="PM">م</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label>إلى *</label>
+            <div style="display:flex; gap:4px;">
+              <select name="end_hour" required style="flex:1.2;">
+                <option value="">ساعة</option>
+                <option value="1">01</option><option value="2">02</option><option value="3">03</option>
+                <option value="4">04</option><option value="5">05</option><option value="6">06</option>
+                <option value="7">07</option><option value="8">08</option><option value="9">09</option>
+                <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+              </select>
+              <select name="end_min" required style="flex:1.2;">
+                <option value="00">00</option><option value="05">05</option><option value="10">10</option>
+                <option value="15">15</option><option value="20">20</option><option value="25">25</option>
+                <option value="30">30</option><option value="35">35</option><option value="40">40</option>
+                <option value="45">45</option><option value="50">50</option><option value="55">55</option>
+              </select>
+              <select name="end_ampm" required style="flex:1;">
+                <option value="AM">ص</option>
+                <option value="PM">م</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field"><label>اسم الدكتور</label><input name="doctor" placeholder="اختياري"></div>
+          <div class="field"><label>القاعة</label><input name="room" placeholder="اختياري"></div>
+        </div>
+        <button class="btn btn-block" type="submit" style="margin-top:10px;">إضافة للجدول</button>
+      </form>
+      
+      <h3 style="margin-top:24px; font-size:16px; color:var(--accent);">حاسبة الغياب (حسب نظام جامعة تبوك - حد الحرمان 25%)</h3>
+      <div class="lec-list" id="lecList"></div>
+    </div>
+
+    <div class="card">
+      <h2>رفع الجدول (PDF أو صورة)</h2>
+      <p class="sub">PDF أو PNG أو JPG فقط، بحد 8 ميجابايت و5 صفحات. تُرفض الملفات الفارغة والصفحات البيضاء.</p>
+      <label class="drop">
+        <input type="file" id="imageInput" accept="application/pdf, image/png, image/jpeg">
+        اسحب ملف الجدول هنا أو اضغط للاختيار
+      </label>
+      <div class="pdf-status" id="imageStatus"></div>
+      <div class="review-list" id="reviewList"></div>
+      <button class="btn btn-ghost btn-block btn-sm" id="mergeBtn" style="display:none;margin-top:12px;">تأكيد وإضافة المحاضرات</button>
+    </div>
+  </div></div></section>
+
+{% else %}
+<script>
+// إضافة المحاضرات من النموذج
+document.getElementById("lecForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const data = Object.fromEntries(fd.entries());
+  const selectedDays = fd.getAll("days");
+  if(!selectedDays.length){ alert("اختر يوماً واحداً على الأقل."); return; }
+
+  function convertTo24(h, m, ampm) {
+    let hr = parseInt(h, 10);
+    if (ampm === "PM" && hr < 12) hr += 12;
+    if (ampm === "AM" && hr === 12) hr = 0;
+    return `${String(hr).padStart(2, "0")}:${m}`;
+  }
+
+  const base = {
+    subject: data.subject.trim(),
+    kind: data.kind || "نظري",
+    credit_hours: parseInt(data.credit_hours) || 3,
+    doctor: data.doctor,
+    room: data.room,
+    start: convertTo24(data.start_hour, data.start_min, data.start_ampm),
+    end: convertTo24(data.end_hour, data.end_min, data.end_ampm)
+  };
+  lectures.push(...selectedDays.map(day => ({...base, day})));
+  saveLectures();
+  e.target.reset();
+  refresh();
+  alert("تمت إضافة المحاضرة بنجاح!");
+});
+
+
+</script>
+<script>
+// قراءة الجدول من صورة ومراجعة النتائج
+function getReviewConflicts(){
+  return findConflicts(lectures.concat(pendingExtracted)).filter(c =>
+    pendingExtracted.includes(c.firstLecture) || pendingExtracted.includes(c.secondLecture)
+  );
+}
+function validateReview(){
+  const button = document.getElementById("mergeBtn");
+  let allValid = pendingExtracted.length > 0;
+  pendingExtracted.forEach((l, i) => {
+    const ok = String(l.subject || "").trim() && DAYS.includes(l.day) && toMinutes(l.start) !== null &&
+      toMinutes(l.end) !== null && toMinutes(l.end) > toMinutes(l.start);
+    allValid = allValid && ok;
+    const card = document.querySelector('[data-review-card="'+i+'"]');
+    if(card){
+      const state = card.querySelector('[data-review-state="'+i+'"]');
+      state.hidden = !!ok;
+      state.textContent = "أكمل اسم المادة واليوم والوقت، وتأكد أن النهاية بعد البداية.";
+    }
+  });
+  button.disabled = !allValid;
+}
+function renderReview(){
+  const list = document.getElementById("reviewList"), button = document.getElementById("mergeBtn");
+  const skippedHtml = pendingSkipped.length
+    ? '<div class="review-skipped"><b>صفوف تحتاج مراجعة:</b> '+pendingSkipped.map(esc).join("، ")+'</div>' : "";
+  if(!pendingExtracted.length){ list.innerHTML = skippedHtml; button.style.display = "none"; return; }
+  const conflicts = getReviewConflicts();
+  const conflictHtml = conflicts.length
+    ? '<div class="review-conflicts"><b>يوجد '+conflicts.length+' تعارض محتمل.</b><br>'+
+      conflicts.map(c => 'يوم '+esc(c.day)+': '+esc(c.first)+' مع '+esc(c.second)+' ('+c.overlap_minutes+' دقيقة)').join("<br>")+'</div>' : "";
+  const cards = pendingExtracted.map((l,i) => {
+    const dayOptions = '<option value="">اختر اليوم</option>'+DAYS.map(d =>
+      '<option value="'+esc(d)+'" '+(l.day===d?'selected':'')+'>'+esc(d)+'</option>').join("");
+    return '<article class="review-card" data-review-card="'+i+'">'+
+      '<div class="review-card-top"><div><div class="review-card-title">مراجعة المحاضرة '+(i+1)+'</div><div class="review-card-meta">'+esc(l.kind||"نظري")+'</div></div><button class="review-remove" type="button" data-review-remove="'+i+'">حذف</button></div>'+
+      (l.uncertain_fields && l.uncertain_fields.length ? '<div class="review-uncertain">تحقق من: '+l.uncertain_fields.map(esc).join("، ")+'</div>' : "")+
+      '<div class="review-controls">'+
+      '<label>المادة<input data-review-field="subject" data-review-index="'+i+'" value="'+esc(l.subject)+'"></label>'+
+      '<label>اليوم<select data-review-field="day" data-review-index="'+i+'">'+dayOptions+'</select></label>'+
+      '<label>من<input type="time" dir="ltr" data-review-field="start" data-review-index="'+i+'" value="'+esc(l.start)+'"></label>'+
+      '<label>إلى<input type="time" dir="ltr" data-review-field="end" data-review-index="'+i+'" value="'+esc(l.end)+'"></label>'+
+      '<label>القاعة<input data-review-field="room" data-review-index="'+i+'" value="'+esc(l.room)+'"></label>'+
+      '<label>المحاضر<input data-review-field="doctor" data-review-index="'+i+'" value="'+esc(l.doctor)+'"></label>'+
+      '<label>رمز المادة<input data-review-field="code" data-review-index="'+i+'" value="'+esc(l.code)+'"></label>'+
+      '</div><div class="review-state" data-review-state="'+i+'" hidden></div></article>';
+  }).join("");
+  list.innerHTML = '<div class="review-intro">راجع اسم المادة واليوم والوقت قبل الإضافة. يمكنك تعديل كل لقاء أو حذفه.</div>'+
+    skippedHtml+conflictHtml+cards;
+  button.style.display = "block";
+  button.textContent = conflicts.length ? "إضافة رغم التعارض" : "تأكيد وإضافة المحاضرات";
+  validateReview();
+}
+document.getElementById("imageInput").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  pendingExtracted = []; pendingSkipped = []; renderReview();
+  const status = document.getElementById("imageStatus");
+  status.textContent = "جارٍ قراءة الجدول بالذكاء الاصطناعي...";
+  const form = new FormData(); form.append("file", file);
+  try{
+    const res = await fetch("/api/upload-schedule", {method:"POST", body:form});
+    const data = await res.json();
+    status.textContent = data.message || "";
+    pendingExtracted = data.lectures || []; pendingSkipped = data.skipped || []; renderReview();
+  }catch(err){ status.textContent = "تعذر الاتصال بالخادم لقراءة الملف."; }
+  e.target.value = "";
+});
+document.getElementById("reviewList").addEventListener("input", e => {
+  const field = e.target.dataset.reviewField;
+  if(!field) return;
+  pendingExtracted[Number(e.target.dataset.reviewIndex)][field] = e.target.value;
+  validateReview();
+});
+document.getElementById("reviewList").addEventListener("change", e => {
+  const field = e.target.dataset.reviewField;
+  if(!field) return;
+  pendingExtracted[Number(e.target.dataset.reviewIndex)][field] = e.target.value;
+  renderReview();
+});
+document.getElementById("reviewList").addEventListener("click", e => {
+  const index = e.target.dataset.reviewRemove;
+  if(index === undefined) return;
+  pendingExtracted.splice(Number(index), 1); renderReview();
+});
+document.getElementById("mergeBtn").addEventListener("click", () => {
+  if(pendingExtracted.some(l => !String(l.subject||"").trim() || !DAYS.includes(l.day) ||
+      toMinutes(l.start)===null || toMinutes(l.end)===null || toMinutes(l.end)<=toMinutes(l.start))) return;
+  const conflicts = getReviewConflicts();
+  if(conflicts.length && !confirm("يوجد تعارض في الجدول المستخرج. هل تريد الإضافة رغم ذلك؟")) return;
+  lectures = lectures.concat(pendingExtracted); pendingExtracted = []; pendingSkipped = [];
+  saveLectures(); renderReview();
+  document.getElementById("imageStatus").textContent = "تمت إضافة المحاضرات إلى جدولك.";
+  refresh();
+});
+
+
+</script>
+{% endif %}

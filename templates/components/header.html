@@ -1,0 +1,53 @@
+{% if not scripts_only|default(false) %}
+<!-- شريط التنقل والمظهر -->
+<header class="top"><div class="wrap">
+  <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="13" height="13" rx="3.5" fill="var(--accent)"/><rect x="17" y="2" width="13" height="13" rx="3.5" stroke="var(--dim)" stroke-width="1.5"/><rect x="2" y="17" width="13" height="13" rx="3.5" stroke="var(--dim)" stroke-width="1.5"/><rect x="17" y="17" width="13" height="13" rx="3.5" fill="var(--warn)"/></svg>
+      <span>جدولي — جامعة تبوك</span>
+    </div>
+  <nav class="nav">
+    <a href="#schedule" data-page="schedule" class="active">الجدول</a>
+    <a href="#events" data-page="events">المهام <span class="nbadge" id="evBadge" style="display:none"></span></a>
+    <a href="#courses" data-page="courses">المحاضرات والغياب</a>
+    <a href="#settings" data-page="settings">الإعدادات</a>
+  </nav>
+  <div class="top-actions">
+    <button class="icon-btn" id="themeToggle" title="تبديل المظهر">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M4.2 4.2l2 2M17.8 17.8l2 2M2 12h3M19 12h3M4.2 19.8l2-2M17.8 6.2l2-2"/></svg>
+    </button>
+  </div>
+</div></header>
+
+{% else %}
+<script>
+// تغيير المظهر والتنقل بين صفحات البرنامج
+const root = document.documentElement;
+const savedTheme = localStorage.getItem("jadwaly:theme") || "light";
+root.setAttribute("data-theme", savedTheme);
+document.getElementById("themeToggle").addEventListener("click", () => {
+  const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  root.setAttribute("data-theme", next);
+  localStorage.setItem("jadwaly:theme", next);
+});
+
+/* ربط شريط التنقل العلوي بشكل مباشر وفعال لتغيير الصفحات */
+document.querySelectorAll(".nav a").forEach(link => {
+  link.addEventListener("click", e => {
+    e.preventDefault();
+    document.querySelectorAll(".nav a").forEach(l => l.classList.remove("active"));
+    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+    link.classList.add("active");
+    const target = document.getElementById("page-" + link.dataset.page);
+    if(target) target.classList.add("active");
+  });
+});
+document.getElementById("heroDate").textContent = new Intl.DateTimeFormat("ar-SA", {
+  timeZone:"Asia/Riyadh", weekday:"long", day:"numeric", month:"long"
+}).format(new Date());
+document.getElementById("heroCoursesBtn").addEventListener("click", () => {
+  document.querySelector('.nav a[data-page="courses"]').click();
+});
+
+
+</script>
+{% endif %}

@@ -1,0 +1,171 @@
+{% if not scripts_only|default(false) %}
+<!-- الإعدادات والتنبيهات -->
+<section class="page" id="page-settings"><div class="narrow"><div class="side">
+  <div class="card"><h2>تنبيهات المحاضرات</h2>
+    <div class="reminder-controls" style="display:flex; align-items:center; gap:12px; margin-top:10px; flex-wrap:wrap;">
+      <label class="reminder-toggle" style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="reminderEnabled"> تفعيل التنبيهات</label>
+      <select id="reminderMinutes" style="padding:6px 10px; border-radius:10px; border:1px solid var(--line); background:var(--surface-2);">
+        <option value="0">وقت بداية المحاضرة</option>
+        <option value="15">قبل 15 دقيقة</option><option value="20">قبل 20 دقيقة</option>
+        <option value="30">قبل 30 دقيقة</option><option value="45">قبل 45 دقيقة</option>
+        <option value="60">قبل 60 دقيقة</option>
+      </select>
+    </div>
+    <div class="q-msg" id="reminderStatus" style="margin-top:8px;"></div>
+  </div>
+  <div class="card"><h2>مفتاح Gemini</h2>
+    <p class="sub">يحتاجه التطبيق لقراءة جدول PDF أو صورة ولتشغيل المساعد الذكي. يُحفظ على جهازك فقط.</p>
+    <div class="quick"><input type="password" id="keyInput" placeholder="الصق مفتاح Gemini هنا" autocomplete="off"><button class="btn btn-sm" id="keySave" type="button">حفظ</button></div>
+    <div class="q-msg" id="keyStatus" aria-live="polite"></div>
+  </div>
+  <div class="card"><h2>بيانات التطبيق</h2>
+    <div class="row-actions" style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+      <button class="btn btn-ghost btn-sm" id="exportBtn">تصدير نسخة JSON</button>
+      <label class="btn btn-ghost btn-sm" style="cursor:pointer">استيراد<input type="file" id="importInput" accept="application/json" hidden></label>
+      <button class="btn btn-danger btn-sm" id="clearBtn">مسح الكل</button>
+    </div>
+  </div>
+</div></div></section>
+
+{% else %}
+<script>
+// خيارات التنبيهات ومواعيدها
+const reminderEnabled = document.getElementById("reminderEnabled");
+const reminderMinutes = document.getElementById("reminderMinutes");
+const reminderStatus = document.getElementById("reminderStatus");
+const reminderToast = document.getElementById("reminderToast");
+let reminderToastTimer;
+reminderEnabled.checked = reminderSettings.enabled;
+reminderMinutes.value = String(reminderSettings.minutes);
+
+function updateReminderStatus(message){
+  if(reminderStatus) reminderStatus.textContent = message;
+}
+function showToast(title, message){
+  reminderToast.innerHTML = `<b>${esc(title)}</b><span>${esc(message)}</span>`;
+  reminderToast.classList.add("show");
+  clearTimeout(reminderToastTimer);
+  reminderToastTimer = setTimeout(() => reminderToast.classList.remove("show"), 12000);
+}
+function riyadhDateParts(date){
+  const values = {};
+  new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Riyadh", year:"numeric", month:"2-digit", day:"2-digit", weekday:"short", hour:"2-digit", minute:"2-digit", hourCycle:"h23"})
+    .formatToParts(date).forEach(part => { if(part.type !== "literal") values[part.type] = part.value; });
+  return values;
+}
+function riyadhDayIndex(date){
+  return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(riyadhDateParts(date).weekday);
+}
+function riyadhMinute(date){
+  const parts = riyadhDateParts(date);
+  return Number(parts.hour)*60+Number(parts.minute);
+}
+function riyadhDateKey(date){
+  const p = riyadhDateParts(date);
+  return p.year+"-"+p.month+"-"+p.day;
+}
+function localDateKey(date){
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+}
+function checkLectureReminders(){
+  if(!reminderSettings.enabled || desktopReminders) return;
+  const now = new Date();
+  const day = DAYS[riyadhDayIndex(now)];
+  if(!day) return;
+  const currentMinute = riyadhMinute(now);
+  const dayKey = `jadwaly:reminderSent:${riyadhDateKey(now)}`;
+  let sent = [];
+  try{ sent = JSON.parse(localStorage.getItem(dayKey)) || []; }catch(e){}
+  lectures.forEach(lecture => {
+    if(lecture.day !== day) return;
+    const start = toMinutes(lecture.start);
+    if(start == null) return;
+    const identity = [lecture.subject, lecture.day, lecture.start].join("|");
+    const triggerAt = start - reminderSettings.minutes;
+    if(currentMinute < triggerAt || currentMinute >= start + 1 || sent.includes(identity)) return;
+    sent.push(identity);
+    showToast("اقترب موعد محاضرة جامعة تبوك", `${lecture.subject} · ${lecture.start}${lecture.room ? ' · القاعة '+lecture.room : ''}`);
+  });
+  localStorage.setItem(dayKey, JSON.stringify(sent));
+}
+reminderEnabled.addEventListener("change", () => {
+  reminderSettings.enabled = reminderEnabled.checked;
+  saveReminders();
+  updateReminderStatus(reminderSettings.enabled ? "التنبيهات مفعّلة بنجاح." : "تم إيقاف التنبيهات.");
+});
+reminderMinutes.addEventListener("change", () => {
+  reminderSettings.minutes = Number(reminderMinutes.value);
+  saveReminders();
+  updateReminderStatus("تم تحديث وقت التنبيه.");
+});
+setInterval(checkLectureReminders, 15000);
+initDesktopReminders();
+
+
+</script>
+<script>
+// حفظ واستيراد النسخة الاحتياطية JSON
+document.getElementById("exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({lectures, events: eventsList, absences: loadAbsences()}, null, 2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "tabuk_university_schedule.json";
+  a.click();
+});
+
+document.getElementById("clearBtn").addEventListener("click", () => {
+  if(confirm("هل أنت متأكد من مسح جميع بيانات جدولك؟")){
+    localStorage.clear();
+    lectures = []; eventsList = [];
+    refresh();
+  }
+});
+
+
+</script>
+<script>
+// إعدادات Gemini وحفظ مفتاح API
+async function refreshGeminiStatus(){
+  const status = document.getElementById("keyStatus");
+  try{
+    const res = await fetch("/api/settings");
+    const data = await res.json();
+    status.textContent = data.has_key ? "مفتاح Gemini محفوظ وجاهز." : "لم تتم إضافة مفتاح Gemini بعد.";
+  }catch(e){ status.textContent = "تعذر التحقق من حالة المفتاح."; }
+}
+document.getElementById("keySave").addEventListener("click", async () => {
+  const input = document.getElementById("keyInput"), status = document.getElementById("keyStatus");
+  const key = input.value.trim();
+  if(!key){ status.textContent = "الصق المفتاح أولًا."; return; }
+  status.textContent = "جارٍ حفظ المفتاح والتحقق منه...";
+  try{
+    const res = await fetch("/api/settings", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({gemini_api_key:key})});
+    const data = await res.json();
+    status.textContent = data.message || "تمت معالجة المفتاح.";
+    if(res.ok) input.value = "";
+  }catch(e){ status.textContent = "تعذر الاتصال بالخادم لحفظ المفتاح."; }
+});
+refreshGeminiStatus();
+
+document.getElementById("importInput").addEventListener("change", e => {
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = evt => {
+    try{
+      const parsed = JSON.parse(evt.target.result);
+      if(!parsed || !Array.isArray(parsed.lectures)) throw new Error("invalid backup");
+      lectures = parsed.lectures.map(l => Object.assign({}, l, {credit_hours:l.credit_hours || 3}));
+      if(Array.isArray(parsed.events)) eventsList = parsed.events;
+      if(parsed.absences && typeof parsed.absences === "object") saveAbsences(parsed.absences);
+      saveLectures(); saveEvents(); refresh();
+      alert("تم استيراد النسخة الاحتياطية بنجاح.");
+    }catch(err){ alert("ملف النسخة الاحتياطية غير صالح."); }
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+});
+
+
+</script>
+{% endif %}

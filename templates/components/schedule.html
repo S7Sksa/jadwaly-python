@@ -1,0 +1,287 @@
+{% if not scripts_only|default(false) %}
+<!-- الجدول الأسبوعي -->
+<section class="page active" id="page-schedule">
+  <div id="alertBar"></div>
+  <section class="welcome" aria-label="مقدمة جدولي">
+    <div class="welcome-copy">
+      <div class="welcome-kicker"><span class="live-dot"></span><span>بوابة الطالب الأكاديمية الذكية · تبوك</span><span>·</span><span id="heroDate"></span></div>
+      <h1>أسبوعك الأكاديمي، <em>بإبداع وتحكم كامل.</em></h1>
+      <p>نظم محاضراتك، تتبع نسبة الغياب حسب معايير جامعة تبوك، واستمتع بتجربة تخطيط عصرية وذكية.</p>
+      <button class="welcome-cta" id="heroCoursesBtn" type="button">أضف جدولك الآن
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M4 10h12M10 4l6 6-6 6"/></svg>
+      </button><span class="welcome-note">آمن ومحفوظ محلياً</span>
+    </div>
+  </section>
+  <div class="workspace">
+    <div>
+      <div class="strip" id="summaryStrip"></div>
+
+      <div class="card">
+        <h2>الجدول الأسبوعي</h2>
+        <p class="sub">يتم رصد التعارضات الزمنية تلقائياً، وتظليل اليوم الحالي لسهولة المتابعة.</p>
+        <div class="grid-scroll">
+          <div class="timetable" id="timetable"></div>
+        </div>
+        <div class="subject-legend" id="legend"></div>
+      </div>
+
+      <div class="card conflict-report" id="conflictReport" hidden></div>
+
+      <div class="card suggestions">
+        <h2>نصائح وإرشادات ذكية</h2>
+        <p class="sub">تحليل تلقائي لجدولك الدراسي لرفع كفاءة أسبوعك.</p>
+        <ul id="suggestionList"></ul>
+      </div>
+    </div>
+    
+    <aside class="side">
+      <div class="card"><h2>المهام القادمة</h2><div id="nextBox" style="margin-top:10px"></div></div>
+      <div class="card"><h2>إضافة مهمة سريعة</h2><p class="sub">اكتبها بالعربي مع الوقت المحدد.</p><div class="quick"><input id="quickEventInput" placeholder="واجب رياضيات بكرة الساعة 10 ص"><button class="btn btn-sm" id="quickEventAdd" type="button">إضافة</button></div><div class="q-msg" id="quickEventStatus" aria-live="polite"></div></div>
+    </aside>
+  </div>
+</section>
+
+{% else %}
+<script>
+// عرض الجدول واكتشاف التعارضات
+async function refresh(){
+  let analysis;
+  try{
+    const res = await fetch("/api/analyze", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({lectures})
+    });
+    analysis = await res.json();
+  }catch(e){
+    analysis = {daily:[], total_hours:0, busiest:{day:"-",lectures:0}, pressure:"منخفض",
+      best_day:"-", conflicts:[], suggestions:["أضف محاضراتك لتظهر التحليلات الإحصائية."]};
+  }
+  renderStrip(analysis);
+  renderTimetable(analysis);
+  renderConflictReport(analysis.conflicts || []);
+  renderList();
+  renderSuggestions(analysis);
+  renderUpcoming();
+  renderEvents();
+}
+
+function renderStrip(a){
+  const strip = document.getElementById("summaryStrip");
+  const items = [
+    {label:"أكثر يوم ازدحامًا", value:a.busiest.day || "-"},
+    {label:"إجمالي الساعات", value:(a.total_hours ?? 0)+" س"},
+    {label:"التعارضات", value:a.conflicts.length, warn:a.conflicts.length>0},
+    {label:"أفضل يوم للمذاكرة", value:a.best_day || "-", good:true},
+    {label:"ضغط الجدول", value:a.pressure, pressureClass:"pressure-"+a.pressure},
+  ];
+  strip.innerHTML = items.map(i => `
+    <div class="chip ${i.warn?'warn':''} ${i.good?'good':''} ${i.pressureClass||''}">
+      <b>${esc(i.value)}</b><span>${i.label}</span>
+    </div>`).join("");
+}
+
+function renderTimetable(a){
+  const tt = document.getElementById("timetable");
+  const valid = lectures.filter(l => l.subject && l.day && toMinutes(l.start)!=null && toMinutes(l.end)!=null);
+  if(valid.length === 0){
+    tt.innerHTML = `<div class="empty-tt">لا توجد محاضرات مضافة بعد — ابدأ بإضافة جدولك الدراسي.</div>`;
+    renderLegend([]);
+    return;
+  }
+  let minStart = Math.min(...valid.map(l => toMinutes(l.start)));
+  let maxEnd = Math.max(...valid.map(l => toMinutes(l.end)));
+  minStart = Math.floor(minStart/60)*60;
+  maxEnd = Math.ceil(maxEnd/60)*60;
+  const range = maxEnd - minStart;
+  const pxPerMin = 1.05;
+  const bodyHeight = Math.max(range*pxPerMin, 380);
+
+  let html = `<div class="tt-corner"></div>`;
+  const todayIdx = riyadhDayIndex(new Date());
+  DAYS.forEach((d,i) => html += `<div class="tt-head ${i===todayIdx?'today':''}">${d}</div>`);
+
+  html += `<div class="tt-time-col" style="height:${bodyHeight}px;">`;
+  for(let t=minStart; t<=maxEnd; t+=60){
+    const top = ((t-minStart)/range)*bodyHeight;
+    html += `<div class="tt-time" style="top:${top}px;">${formatMinutes(t)}</div>`;
+  }
+  html += `</div>`;
+
+  DAYS.forEach((day, di) => {
+    let dayLectures = valid.filter(l => l.day === day)
+      .map(l => ({...l, s: toMinutes(l.start), e: toMinutes(l.end)}))
+      .sort((x,y) => x.s - y.s);
+    const lanesEnd = [];
+    dayLectures.forEach(l => {
+      let lane = lanesEnd.findIndex(end => end <= l.s);
+      if(lane === -1){ lane = lanesEnd.length; lanesEnd.push(l.e); } else { lanesEnd[lane] = l.e; }
+      l.lane = lane;
+    });
+    const laneCount = Math.max(lanesEnd.length, 1);
+
+    html += `<div class="tt-day ${di===todayIdx?'today':''}" style="height:${bodyHeight}px;">`;
+    for(let t=minStart; t<=maxEnd; t+=60){
+      const top = ((t-minStart)/range)*bodyHeight;
+      html += `<div class="tt-line" style="top:${top}px;"></div>`;
+    }
+    dayLectures.forEach((l, idx) => {
+      const top = ((l.s-minStart)/range)*bodyHeight;
+      const h = Math.max(((l.e-l.s)/range)*bodyHeight, 26);
+      const width = 100/laneCount;
+      const left = l.lane*width;
+      const isConflict = dayLectures.some((other,i) => i!==idx && other.s < l.e && l.s < other.e);
+      const kindBadge = l.kind ? ` (${l.kind})` : "";
+      html += `<div class="lec-block ${isConflict?'conflict':''}"
+               style="top:${top}px;height:${h}px;inset-inline-start:${left}%;width:calc(${width}% - 4px);--c:${subjectColor(l.subject)};"
+               title="${esc(l.subject)}${kindBadge} — ${l.start} إلى ${l.end}">
+                <b>${esc(l.subject)} <span style="font-size:10px; opacity:0.8;">${kindBadge}</span></b><small>${l.start} - ${l.end}${l.room? ' · '+esc(l.room):''}</small>
+               </div>`;
+    });
+    html += `</div>`;
+  });
+  tt.innerHTML = html;
+  renderLegend(valid);
+}
+
+function findConflicts(rows){
+  const valid = (rows || []).filter(l => l && DAYS.includes(l.day) && toMinutes(l.start) != null && toMinutes(l.end) != null);
+  const conflicts = [];
+  valid.forEach((first, i) => valid.slice(i + 1).forEach(second => {
+    if(first.day !== second.day) return;
+    const overlap = Math.min(toMinutes(first.end), toMinutes(second.end)) - Math.max(toMinutes(first.start), toMinutes(second.start));
+    if(overlap > 0) conflicts.push({
+      day:first.day, first:first.subject, second:second.subject,
+      first_start:first.start, first_end:first.end, second_start:second.start, second_end:second.end,
+      overlap_minutes:overlap, firstLecture:first, secondLecture:second
+    });
+  }));
+  return conflicts;
+}
+
+function renderConflictReport(conflicts){
+  const panel = document.getElementById("conflictReport");
+  if(!conflicts?.length){ panel.hidden = true; panel.innerHTML = ""; return; }
+  panel.hidden = false;
+  panel.innerHTML = `<h2>تنبيه تعارض الأوقات (${conflicts.length})</h2>
+    <p class="sub">المحاضرات المتداخلة موضحة بالإطار الأحمر في جدولك.</p>
+    <div class="conflict-list">${conflicts.map(c => `
+      <div class="conflict-row"><b>يوم ${esc(c.day)}</b> · ${esc(c.first)} (${esc(c.first_start)}–${esc(c.first_end)})
+      يتداخل مع ${esc(c.second)} (${esc(c.second_start)}–${esc(c.second_end)}) · <b>${esc(c.overlap_minutes)} دقيقة</b></div>`).join("")}</div>`;
+}
+
+function renderLegend(valid){
+  const subjects = [...new Set(valid.map(l => l.subject))];
+  document.getElementById("legend").innerHTML = subjects.map(s =>
+    `<div class="legend-tag"><span class="legend-dot" style="background:${subjectColor(s)}"></span>${esc(s)}</div>`
+  ).join("");
+}
+
+function renderList(){
+  const list = document.getElementById("lecList");
+  if(lectures.length === 0){ list.innerHTML = "<div class='sub'>لا توجد محاضرات مسجلة.</div>"; return; }
+  const absences = loadAbsences();
+  const groupedCourses = {};
+  lectures.forEach((l, lectureIndex) => {
+    const cleanName = l.subject.trim();
+    if(!groupedCourses[cleanName]) {
+      groupedCourses[cleanName] = { name: cleanName, items: [], creditHours: parseInt(l.credit_hours) || 3 };
+    }
+    groupedCourses[cleanName].items.push({lecture:l,index:lectureIndex});
+    if(l.credit_hours) groupedCourses[cleanName].creditHours = Math.max(groupedCourses[cleanName].creditHours, parseInt(l.credit_hours));
+  });
+
+  let htmlOutput = "";
+  let absencesChanged = false;
+  Object.values(groupedCourses).forEach(course => {
+    const subKey = course.name;
+    const maxAllowedLectures = maxAllowedAbsences(course.creditHours);
+    const savedCount = Math.max(0, Number(absences[subKey]) || 0);
+    const count = Math.min(maxAllowedLectures, savedCount);
+    if(count !== savedCount){ absences[subKey] = count; absencesChanged = true; }
+    const percent = Math.min(100, Math.round((count / maxAllowedLectures) * 100));
+
+    let barColor = "var(--good)";
+    let statusText = "وضعك آمن";
+    if(count >= maxAllowedLectures - 1) {
+      barColor = "var(--danger)";
+      statusText = "⚠️ خطر الحرمان (25%)!";
+    } else if(count >= maxAllowedLectures - 2) {
+      barColor = "var(--warn)";
+      statusText = "تنبيه: اقتربت من حد الحرمان";
+    }
+
+    const partsDetails = course.items.map(({lecture:item,index}) => `
+      <div class="meeting-row">
+        <span>${esc(item.kind || 'نظري')} · ${esc(item.day)} · <bdi dir="ltr">${esc(item.start)}–${esc(item.end)}</bdi></span>
+        <button class="time-edit-btn" type="button" data-edit-time="${index}">تعديل الوقت</button>
+        <div class="time-editor" data-time-editor="${index}" hidden>
+          <label>من<input type="time" dir="ltr" value="${esc(item.start)}" data-time-start="${index}"></label>
+          <label>إلى<input type="time" dir="ltr" value="${esc(item.end)}" data-time-end="${index}"></label>
+          <div class="time-editor-actions">
+            <button class="btn btn-sm" type="button" data-save-time="${index}">حفظ</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-cancel-time="${index}">إلغاء</button>
+          </div>
+        </div>
+      </div>`).join("");
+
+    htmlOutput += `
+      <div class="absence-card">
+        <div class="absence-header">
+          <div style="flex:1; min-width:0;">
+            <b style="font-size:14px; display:block;">${esc(course.name)} <span style="font-size:11px; color:var(--accent);">(${course.creditHours} ساعات معتمدة)</span></b>
+            <div style="margin:4px 0;">${partsDetails}</div>
+            <div class="meta">غيابات المقرر: <b>${count}</b> من ${maxAllowedLectures} محاضرة مسموحة (${percent}%)</div>
+          </div>
+          <div class="absence-actions">
+            <button class="btn btn-ghost btn-sm" type="button" onclick="updateAbsence('${esc(subKey)}', -1)" ${count <= 0 ? "disabled" : ""}>-</button>
+            <button class="btn btn-sm" type="button" onclick="updateAbsence('${esc(subKey)}', 1)" ${count >= maxAllowedLectures ? "disabled title='وصلت الحد المسموح للغياب'" : ""}>+ غياب</button>
+          </div>
+        </div>
+        <div class="absence-bar-bg"><div class="absence-bar-fill" style="width:${percent}%; background-color:${barColor};"></div></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-top:6px;">
+          <span style="color:${barColor}; font-weight:600;">${statusText}</span>
+          <button class="del" onclick="deleteCourse('${esc(subKey)}')" title="حذف المادة">حذف المقرر</button>
+        </div>
+      </div>`;
+  });
+  if(absencesChanged) saveAbsences(absences);
+  list.innerHTML = htmlOutput;
+
+  const subSelect = document.getElementById("evSubject");
+  if(subSelect){
+    subSelect.innerHTML = `<option value="">بدون مادة</option>` + Object.keys(groupedCourses).map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  }
+}
+
+function deleteCourse(subjectName){
+  if(confirm(`هل تريد حذف مقرر "${subjectName}" بالكامل؟`)){
+    lectures = lectures.filter(l => l.subject.trim() !== subjectName);
+    saveLectures();
+    refresh();
+  }
+}
+
+document.getElementById("lecList").addEventListener("click", e => {
+  const edit = e.target.closest("[data-edit-time]");
+  if(edit){ document.querySelector(`[data-time-editor="${edit.dataset.editTime}"]`).hidden = false; return; }
+  const cancel = e.target.closest("[data-cancel-time]");
+  if(cancel){ document.querySelector(`[data-time-editor="${cancel.dataset.cancelTime}"]`).hidden = true; return; }
+  const save = e.target.closest("[data-save-time]");
+  if(!save) return;
+  const index = Number(save.dataset.saveTime);
+  const start = document.querySelector(`[data-time-start="${index}"]`).value;
+  const end = document.querySelector(`[data-time-end="${index}"]`).value;
+  lectures[index] = {...lectures[index], start, end};
+  saveLectures();
+  refresh();
+});
+
+function renderSuggestions(a){
+  document.getElementById("suggestionList").innerHTML = (a.suggestions && a.suggestions.length)
+    ? a.suggestions.map(s => `<li>${esc(s)}</li>`).join("")
+    : `<li>أضف المزيد من المحاضرات لتحصل على إرشادات دقيقة لجدولك.</li>`;
+}
+
+
+</script>
+{% endif %}

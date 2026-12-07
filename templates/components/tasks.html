@@ -1,0 +1,86 @@
+{% if not scripts_only|default(false) %}
+<!-- المهام والأحداث -->
+<section class="page" id="page-events">
+  <div class="workspace">
+    <div class="card"><h2>قائمة المهام والأحداث</h2><div id="evList"></div></div>
+    <aside class="side">
+      <div class="card"><h2>إضافة مهمة بالتفصيل</h2>
+        <form id="evForm" style="margin-top:12px">
+          <div class="field"><label>العنوان *</label><input required name="title" placeholder="مثال: تسليم مشروع البرمجة"></div>
+          <div class="row2">
+            <div class="field"><label>النوع</label><select name="kind"><option>واجب</option><option>اختبار</option><option>تسليم</option><option>حدث جامعي</option><option>تذكير</option></select></div>
+            <div class="field"><label>المادة</label><select name="subject" id="evSubject"></select></div>
+          </div>
+          <div class="field"><label>الموعد *</label><input required type="datetime-local" name="due" step="300"></div>
+          <button class="btn btn-block" type="submit" style="margin-top:10px;">إضافة المهمة</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+</section>
+
+{% else %}
+<script>
+// عرض المهام والأحداث القادمة
+function renderUpcoming(){
+  const now = new Date();
+  const up = eventsList.filter(e => !e.done && new Date(e.due) > now).slice(0, 3);
+  document.getElementById("nextBox").innerHTML = up.length ? up.map(e => `
+    <div style="padding:8px 0; border-top:1px solid var(--line); font-size:12px;">
+      <b>${esc(e.title)}</b><div class="meta">${esc(e.kind)} · ${e.due.replace('T', ' ')}</div>
+    </div>`).join("") : `<div class="sub">لا توجد مهام قادمة قريبة.</div>`;
+}
+
+function renderEvents(){
+  const badge = document.getElementById("evBadge");
+  const uncompleted = eventsList.filter(e => !e.done).length;
+  badge.style.display = uncompleted ? "inline-block" : "none";
+  badge.textContent = uncompleted;
+  const el = document.getElementById("evList");
+  if(!el) return;
+  el.innerHTML = eventsList.map((e, idx) => `
+    <div style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line);">
+      <input type="checkbox" ${e.done?'checked':''} onchange="eventsList[${idx}].done = this.checked; saveEvents(); refresh();">
+      <div style="flex:1;"><b>${esc(e.title)}</b><div class="meta">${esc(e.kind)} ${e.subject?'· '+esc(e.subject):''} · ${e.due.replace('T',' ')}</div></div>
+      <button class="del" onclick="eventsList.splice(${idx},1); saveEvents(); refresh();">حذف</button>
+    </div>`).join("") || `<div class="sub">قائمة المهام فارغة.</div>`;
+}
+
+
+</script>
+<script>
+// إضافة المهام من النموذج
+document.getElementById("evForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const ev = Object.fromEntries(fd.entries());
+  ev.done = false;
+  eventsList.push(ev);
+  saveEvents();
+  e.target.reset();
+  refresh();
+  alert("تمت إضافة المهمة بنجاح!");
+});
+
+
+</script>
+<script>
+// إضافة مهمة سريعة
+async function addQuickEvent(){
+  const input = document.getElementById("quickEventInput"), status = document.getElementById("quickEventStatus");
+  const text = input.value.trim();
+  if(!text) return;
+  status.textContent = "جارٍ فهم الموعد...";
+  try{
+    const res = await fetch("/api/parse-event", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text})});
+    const event = await res.json();
+    if(!event.due){ status.textContent = "ما قدرت أحدد الموعد؛ جرّب: واجب بكرة الساعة 10 ص."; return; }
+    eventsList.push(Object.assign({}, event, {done:false, id:Date.now()+"-"+Math.random().toString(36).slice(2,7)}));
+    saveEvents(); input.value = ""; status.textContent = "تمت إضافة المهمة."; refresh();
+  }catch(e){ status.textContent = "تعذر الاتصال بالخادم لإضافة المهمة."; }
+}
+document.getElementById("quickEventAdd").addEventListener("click", addQuickEvent);
+document.getElementById("quickEventInput").addEventListener("keypress", e => { if(e.key === "Enter") addQuickEvent(); });
+
+</script>
+{% endif %}
